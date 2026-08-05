@@ -1,0 +1,23 @@
+# Large / generated artifacts — do not push
+weights/
+**/__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.DS_Store
+*.rrd
+
+# Runtime outputs
+outputs/
+data/
+configs/*.yaml
+
+# Local ORB/Pangolin builds (use submodule + build scripts)
+thirdparty/Pangolin/
+thirdparty/ORB_SLAM3_local/
+
+# MANO / private assets (license-restricted)
+_DATA/
+
+# Local logs / temp scripts noise
+*.log
