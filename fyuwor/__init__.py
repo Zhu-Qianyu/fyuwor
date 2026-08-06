@@ -1,3 +1,3 @@
-"""fyuwor: HaWoR hand reconstruction + ORB-SLAM3 stereo-inertial camera poses."""
+"""fyuwor: HaWoR full-additions hands + Scheme C (stereo scale + IMU gravity) camera."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

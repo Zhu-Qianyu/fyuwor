@@ -1,65 +1,85 @@
 # fyuwor
 
-基于 **HaWoR 手部重建** + **ORB-SLAM3 Stereo-Inertial 相机位姿** 的 egocentric 双手世界系标注管线。
+**fyuwor** = HaWoR「全加」手部 + 时变双目尺度 + IMU 重力对齐 的 egocentric 双手世界系融合管线。
 
-> **不修改** 原 HaWoR 仓库（`/home/m1836/HaWoR` / `F:\projects_backup\egodata\hawor`）。  
-> 本仓库在 WSL：`/home/m1836/fyuwor`，Windows 侧同步：`F:\projects_backup\egodata\fyuwor`。
+> 仓库：https://github.com/Zhu-Qianyu/fyuwor  
+> 本版本（v0.2）覆盖旧「HaWoR 手部 + ORB-SLAM3」定义。
 
-## 架构
+## 方法
 
+两个已各自验证的改进的组合：
+
+1. **手部**：HaWoR 全加运行（鱼眼标定投影修左手偏移 + MANO 时序平滑）。
+2. **相机轨迹**：
+   - **时变米制尺度**：对帧对做双目 3D–3D（Horn/SE3）拟合，用平移模长比  
+     `s_k = |t_stereo| / |t_slam|`，滑动中值拟合逐帧尺度曲线 `s(t)`，可吸收 SLAM 尺度漂移。
+   - **重力对齐**：准静止 IMU 加速度窗口，把世界系下方向对齐到 `[0,0,-1]`。
+
+手部不做整体相似变换，而是**逐帧重锚定**到校正后的相机位姿，保留 MANO 的手–相机偏移：
+
+```text
+p'_{k+1} = p'_k + s_mid (p_{k+1} - p_k)                 # 时变尺度积分
+t'_i     = R_align (p'_i - p'_0) + p'_0                  # 重力旋转
+R'_i     = R_align R_i
+x'_w     = R_align ((x_w - t_i + p'_i) - p'_0) + p'_0    # 手部重锚定
 ```
-left video ──► HaWoR detect/track/MANO/infiller ──► 世界系双手
-right video ┐
-IMU + calib ┴──► ORB-SLAM3 Stereo-Inertial ──► hawor_slam_w_scale_*.npz (scale=1)
+
+## 快速开始
+
+```bash
+# 环境：conda env with numpy / opencv / pyyaml / matplotlib
+# （可复用 HaWoR 的 hawor 环境）
+
+export FYUWOR_EGO=/path/to/egodata   # 可选：默认取仓库父目录为 egodata
+
+# 1) 准备双目帧 + IMU（TUM-VI 布局）
+python -c "
+from pathlib import Path
+from fyuwor.prepare_stereo_imu import prepare_tumvi_stereo_imu
+ego = Path('$FYUWOR_EGO')
+prepare_tumvi_stereo_imu(
+    ego/'test_dataset/input/<seq>/left.h264',
+    ego/'test_dataset/input/<seq>/right.h264',
+    ego/'test_dataset/otherfiles/<seq>/cam_timestamps.csv',
+    ego/'test_dataset/otherfiles/<seq>/imu.csv',
+    ego/'test_dataset/output/fyuwor/work/tumvi',
+    max_frames=501,
+)
+"
+
+# 2) 融合（默认读 egodata 下全加输出）
+python run_fyuwor.py \
+  --hawor-dir \$FYUWOR_EGO/test_dataset/output/hawor_fisheye_calib_smooth_500 \
+  --tumvi \$FYUWOR_EGO/test_dataset/output/fyuwor/work/left_500/tumvi \
+  --calib \$FYUWOR_EGO/camera_pose/data/input/calib.yaml \
+  --gt-dir \$FYUWOR_EGO/test_dataset/output/<seq> \
+  --out-dir \$FYUWOR_EGO/test_dataset/output/fyuwor
 ```
 
-手部估计完整复用复制进来的 HaWoR 代码；相机轨迹由 ORB-SLAM3 双目+IMU 提供（米制、重力对齐），再写成 HaWoR 原有 `load_slam_cam` 可读的 npz。
+或：`bash scripts/run_fyuwor.sh`
+
+## 输出
+
+| 文件 | 说明 |
+|------|------|
+| `fyuwor_head_state.npz` | 校正后相机轨迹（含 `scale_curve`） |
+| `fyuwor_hand3d.npz` | 重锚定后的双手 21 关节 |
+| `fyuwor_camera_extrinsics.npz` | `T_cam2world` |
+| `fyuwor_metrics.json` | 相对 GT 的轨迹 / 手部指标 |
 
 ## 目录
 
 | 路径 | 说明 |
 |------|------|
-| `hawor/` `lib/` `infiller/` `scripts/` `_DATA/` | 从 HaWoR **复制**的推理代码（未改原仓库） |
-| `weights/` | 权重（与原仓库 hardlink，不重复占盘） |
-| `thirdparty/ORB_SLAM3/` | 已编译的 ORB-SLAM3 |
-| `fyuwor/` | 融合层：标定转换、TUM-VI 数据准备、轨迹→npz |
-| `run_fyuwor.py` | 入口 |
+| `run_fyuwor.py` | 融合入口 |
+| `fyuwor/scale_horn.py` | Horn 3D–3D → 时变尺度曲线 |
+| `fyuwor/scheme_c_helpers.py` | 几何 / 双目 / IMU 重力 helpers（自包含） |
+| `fyuwor/prepare_stereo_imu.py` | 双目帧 + IMU 抽取 |
+| `scripts/run_fyuwor.sh` | WSL conda 一键运行 |
 
-## 环境
+仓库中仍可能保留 HaWoR 推理代码副本（`hawor/`、`lib/` 等）用于本地手部全加复现；**当前官方定义的 fyuwor 入口是上述融合管线**，不再依赖 ORB-SLAM3 作为相机位姿源。
 
-沿用原 HaWoR 的 conda 环境 `hawor`：
+## 许可与依赖
 
-```bash
-source ~/miniconda3/etc/profile.d/conda.sh
-conda activate hawor
-export LD_LIBRARY_PATH=/usr/lib/wsl/lib:$LD_LIBRARY_PATH
-cd /home/m1836/fyuwor
-```
-
-编译无 GUI 的 ORB 可执行文件（只需一次）：
-
-```bash
-bash /mnt/f/projects_backup/egodata/fyuwor/scripts/build_orb_headless.sh
-# 或: bash scripts/build_orb_headless.sh  （若已同步到 WSL）
-```
-
-## 运行示例
-
-```bash
-python run_fyuwor.py \
-  --video_path /mnt/f/projects_backup/egodata/test_dataset/input/418e3f4f_v3_0035_w00/left.h264 \
-  --right_video /mnt/f/projects_backup/egodata/test_dataset/input/418e3f4f_v3_0035_w00/right.h264 \
-  --calib /mnt/f/projects_backup/egodata/test_dataset/input/418e3f4f_v3_0035_w00/calib.yaml \
-  --cam_timestamps /mnt/f/projects_backup/egodata/test_dataset/otherfiles/418e3f4f_v3_0035_w00/cam_timestamps.csv \
-  --imu /mnt/f/projects_backup/egodata/test_dataset/otherfiles/418e3f4f_v3_0035_w00/imu.csv \
-  --img_focal 688.4532694632645 \
-  --max_frames 200
-```
-
-输出在视频同名序列目录下（与 HaWoR 相同）：`SLAM/hawor_slam_w_scale_*.npz`、`world_space_res.pth`、`mano_21joints_world.json`。
-
-## 说明
-
-- ORB-SLAM3 输出 `scale=1.0`（立体+IMU 已是米制），不再使用 Metric3D / DROID-SLAM。
-- HaWoR 手部分支仍按针孔焦距处理左目；鱼眼畸变主要在 ORB 位姿分支用 Kannala-Brandt 建模。
-- 原 HaWoR 项目保持不动，可继续单独使用。
+- 手部模型 / MANO / HaWoR 权重遵循各自原仓库许可，不随本仓库分发（见 `.gitignore`）。
+- 运行依赖：`numpy`, `opencv-python`, `pyyaml`, `matplotlib`。

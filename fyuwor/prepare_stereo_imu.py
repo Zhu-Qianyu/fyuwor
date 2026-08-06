@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import csv
+import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
-import cv2
 import numpy as np
 
 
@@ -43,33 +44,41 @@ def prepare_tumvi_stereo_imu(
       out_dir/imu.txt          # ns,gx,gy,gz,ax,ay,az
     """
     out_dir = Path(out_dir)
-    left_tmp = out_dir / "_tmp_left"
-    right_tmp = out_dir / "_tmp_right"
     cam0 = out_dir / "mav0" / "cam0" / "data"
     cam1 = out_dir / "mav0" / "cam1" / "data"
     cam0.mkdir(parents=True, exist_ok=True)
     cam1.mkdir(parents=True, exist_ok=True)
 
-    left_frames = extract_h264_frames(left_h264, left_tmp, max_frames)
-    right_frames = extract_h264_frames(right_h264, right_tmp, max_frames)
-    n = min(len(left_frames), len(right_frames))
-    left_frames, right_frames = left_frames[:n], right_frames[:n]
+    # Decode to a local (non-9P) temp dir: /mnt/* reads of freshly written
+    # files are flaky under load, and local decode avoids double IO.
+    tmp_root = Path(tempfile.mkdtemp(prefix="fyuwor_tumvi_"))
+    left_tmp = tmp_root / "left"
+    right_tmp = tmp_root / "right"
 
-    with cam_timestamps_csv.open(newline="") as fh:
-        rows = list(csv.DictReader(fh))
-    if len(rows) < n:
-        raise RuntimeError(f"timestamps ({len(rows)}) < frames ({n})")
-    ts_ns = [int(r["t_cam_ns"]) for r in rows[:n]]
+    try:
+        left_frames = extract_h264_frames(left_h264, left_tmp, max_frames)
+        right_frames = extract_h264_frames(right_h264, right_tmp, max_frames)
+        n = min(len(left_frames), len(right_frames))
+        left_frames, right_frames = left_frames[:n], right_frames[:n]
 
-    for i in range(n):
-        name = f"{ts_ns[i]}.png"
-        # rewrite as grayscale-capable BGR png with exact timestamp name
-        img_l = cv2.imread(str(left_frames[i]), cv2.IMREAD_UNCHANGED)
-        img_r = cv2.imread(str(right_frames[i]), cv2.IMREAD_UNCHANGED)
-        if img_l is None or img_r is None:
-            raise RuntimeError(f"failed to read frame {i}")
-        cv2.imwrite(str(cam0 / name), img_l)
-        cv2.imwrite(str(cam1 / name), img_r)
+        with cam_timestamps_csv.open(newline="") as fh:
+            rows = list(csv.DictReader(fh))
+        if len(rows) < n:
+            raise RuntimeError(f"timestamps ({len(rows)}) < frames ({n})")
+        ts_ns = [int(r["t_cam_ns"]) for r in rows[:n]]
+
+        for i in range(n):
+            name = f"{ts_ns[i]}.png"
+            shutil.move(str(left_frames[i]), str(cam0 / name))
+            shutil.move(str(right_frames[i]), str(cam1 / name))
+    finally:
+        shutil.rmtree(tmp_root, ignore_errors=True)
+
+    # verify against flaky /mnt writes (9P sessions can drop data silently)
+    n0 = len(list(cam0.glob("*.png")))
+    n1 = len(list(cam1.glob("*.png")))
+    if n0 != n or n1 != n:
+        raise RuntimeError(f"post-write verification failed: cam0={n0} cam1={n1} expected={n}")
 
     times_path = out_dir / "timestamps.txt"
     times_path.write_text("\n".join(str(t) for t in ts_ns) + "\n", encoding="utf-8")
@@ -86,12 +95,6 @@ def prepare_tumvi_stereo_imu(
             gx, gy, gz = row["gx_rads"], row["gy_rads"], row["gz_rads"]
             ax, ay, az = row["ax_ms2"], row["ay_ms2"], row["az_ms2"]
             out.write(f"{t_ns},{gx},{gy},{gz},{ax},{ay},{az}\n")
-
-    # cleanup temp sequential extracts
-    for p in left_frames + right_frames:
-        p.unlink(missing_ok=True)
-    left_tmp.rmdir() if left_tmp.exists() and not any(left_tmp.iterdir()) else None
-    right_tmp.rmdir() if right_tmp.exists() and not any(right_tmp.iterdir()) else None
 
     meta = {
         "n_frames": n,
