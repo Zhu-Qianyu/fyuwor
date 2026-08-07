@@ -1,0 +1,201 @@
+diff --git a/include/ORBextractor.h b/include/ORBextractor.h
+index bb7aace..4714f47 100644
+--- a/include/ORBextractor.h
++++ b/include/ORBextractor.h
+@@ -53,11 +53,19 @@ public:
+ 
+     // Compute the ORB features and descriptors on an image.
+     // ORB are dispersed on the image using an octree.
+-    // Mask is ignored in the current implementation.
++    // maskorbslam: if _mask (or the persistent mask set with SetMask) is a
++    // non-empty CV_8UC1 image at level-0 resolution, keypoints falling on
++    // nonzero mask pixels are discarded before descriptor computation.
+     int operator()( cv::InputArray _image, cv::InputArray _mask,
+                     std::vector<cv::KeyPoint>& _keypoints,
+                     cv::OutputArray _descriptors, std::vector<int> &vLappingArea);
+ 
++    // maskorbslam: persistent exclusion mask (nonzero = ignore), used when
++    // the _mask argument of operator() is empty. Set an empty cv::Mat to
++    // disable. Callers must ensure the mask matches the level-0 image size.
++    void SetMask(const cv::Mat &mask) { mMask = mask; }
++    void ClearMask() { mMask = cv::Mat(); }
++
+     int inline GetLevels(){
+         return nlevels;}
+ 
+@@ -106,6 +114,9 @@ protected:
+     std::vector<float> mvInvScaleFactor;    
+     std::vector<float> mvLevelSigma2;
+     std::vector<float> mvInvLevelSigma2;
++
++    // maskorbslam: see SetMask()
++    cv::Mat mMask;
+ };
+ 
+ } //namespace ORB_SLAM
+diff --git a/include/System.h b/include/System.h
+index 872c86e..0a835c0 100644
+--- a/include/System.h
++++ b/include/System.h
+@@ -109,6 +109,12 @@ public:
+     // Returns the camera pose (empty if tracking fails).
+     Sophus::SE3f TrackStereo(const cv::Mat &imLeft, const cv::Mat &imRight, const double &timestamp, const vector<IMU::Point>& vImuMeas = vector<IMU::Point>(), string filename="");
+ 
++    // maskorbslam: set per-frame exclusion masks (CV_8UC1, nonzero = ignore,
++    // same size as the raw input images). They are rectified/resized exactly
++    // like the images inside TrackStereo and applied to ORB extraction,
++    // following HaWoR's hand-masked egocentric SLAM. Empty mats disable.
++    void SetStereoMasks(const cv::Mat &maskLeft, const cv::Mat &maskRight);
++
+     // Process the given rgbd frame. Depthmap must be registered to the RGB frame.
+     // Input image: RGB (CV_8UC3) or grayscale (CV_8U). RGB is converted to grayscale.
+     // Input depthmap: Float (CV_32F).
+@@ -236,6 +242,11 @@ private:
+     std::thread* mptLoopClosing;
+     std::thread* mptViewer;
+ 
++    // maskorbslam: pending per-frame exclusion masks, consumed by TrackStereo
++    std::mutex mMutexMasks;
++    cv::Mat mMaskLeft;
++    cv::Mat mMaskRight;
++
+     // Reset flag
+     std::mutex mMutexReset;
+     bool mbReset;
+diff --git a/include/Tracking.h b/include/Tracking.h
+index 863c98e..083e876 100644
+--- a/include/Tracking.h
++++ b/include/Tracking.h
+@@ -75,6 +75,11 @@ public:
+ 
+     void GrabImuData(const IMU::Point &imuMeasurement);
+ 
++    // maskorbslam: per-frame exclusion masks (CV_8UC1, nonzero = ignore)
++    // applied to ORB extraction of subsequently grabbed stereo frames.
++    // Pass empty mats to disable. Masks must match the tracked image size.
++    void SetStereoMasks(const cv::Mat &maskLeft, const cv::Mat &maskRight);
++
+     void SetLocalMapper(LocalMapping* pLocalMapper);
+     void SetLoopClosing(LoopClosing* pLoopClosing);
+     void SetViewer(Viewer* pViewer);
+diff --git a/src/ORBextractor.cc b/src/ORBextractor.cc
+index 970b7cc..a3401a6 100644
+--- a/src/ORBextractor.cc
++++ b/src/ORBextractor.cc
+@@ -56,6 +56,7 @@
+ #include <opencv2/highgui/highgui.hpp>
+ #include <opencv2/features2d/features2d.hpp>
+ #include <opencv2/imgproc/imgproc.hpp>
++#include <algorithm>
+ #include <vector>
+ #include <iostream>
+ 
+@@ -1100,6 +1101,33 @@ namespace ORB_SLAM3
+         ComputeKeyPointsOctTree(allKeypoints);
+         //ComputeKeyPointsOld(allKeypoints);
+ 
++        // maskorbslam: discard keypoints inside the exclusion mask (e.g.
++        // egocentric hands, following HaWoR's hand-masked SLAM strategy).
++        // Keypoints at this stage live in per-level pixel coordinates;
++        // multiply by the level scale to index the level-0 mask.
++        Mat kpMask = _mask.getMat();
++        if(kpMask.empty())
++            kpMask = mMask;
++        if(!kpMask.empty() && kpMask.type() == CV_8UC1
++                && kpMask.rows == image.rows && kpMask.cols == image.cols)
++        {
++            for (int level = 0; level < nlevels; ++level)
++            {
++                const float maskScale = mvScaleFactor[level];
++                vector<KeyPoint> &kps = allKeypoints[level];
++                kps.erase(std::remove_if(kps.begin(), kps.end(),
++                    [&kpMask, maskScale](const KeyPoint &kp)
++                    {
++                        const int mx = cvRound(kp.pt.x * maskScale);
++                        const int my = cvRound(kp.pt.y * maskScale);
++                        if(mx < 0 || my < 0 || mx >= kpMask.cols || my >= kpMask.rows)
++                            return false;
++                        return kpMask.at<uchar>(my, mx) != 0;
++                    }),
++                    kps.end());
++            }
++        }
++
+         Mat descriptors;
+ 
+         int nkeypoints = 0;
+diff --git a/src/System.cc b/src/System.cc
+index 60d9c51..e6430b0 100644
+--- a/src/System.cc
++++ b/src/System.cc
+@@ -241,6 +241,16 @@ System::System(const string &strVocFile, const string &strSettingsFile, const eS
+ 
+ }
+ 
++// maskorbslam: store per-frame exclusion masks (nonzero = ignore) that the
++// next TrackStereo call rectifies/resizes like its images and applies to
++// ORB extraction. Thread-safe; pass empty mats to disable masking.
++void System::SetStereoMasks(const cv::Mat &maskLeft, const cv::Mat &maskRight)
++{
++    unique_lock<mutex> lock(mMutexMasks);
++    mMaskLeft = maskLeft;
++    mMaskRight = maskRight;
++}
++
+ Sophus::SE3f System::TrackStereo(const cv::Mat &imLeft, const cv::Mat &imRight, const double &timestamp, const vector<IMU::Point>& vImuMeas, string filename)
+ {
+     if(mSensor!=STEREO && mSensor!=IMU_STEREO)
+@@ -312,6 +322,32 @@ Sophus::SE3f System::TrackStereo(const cv::Mat &imLeft, const cv::Mat &imRight,
+         for(size_t i_imu = 0; i_imu < vImuMeas.size(); i_imu++)
+             mpTracker->GrabImuData(vImuMeas[i_imu]);
+ 
++    // maskorbslam: transform the pending exclusion masks exactly like the
++    // input images and hand them to the tracker for this frame.
++    {
++        unique_lock<mutex> lock(mMutexMasks);
++        cv::Mat maskLeftToFeed, maskRightToFeed;
++        if(!mMaskLeft.empty())
++        {
++            if(settings_ && settings_->needToRectify())
++                cv::remap(mMaskLeft, maskLeftToFeed, settings_->M1l(), settings_->M2l(), cv::INTER_NEAREST);
++            else if(settings_ && settings_->needToResize())
++                cv::resize(mMaskLeft, maskLeftToFeed, settings_->newImSize(), 0, 0, cv::INTER_NEAREST);
++            else
++                maskLeftToFeed = mMaskLeft;
++        }
++        if(!mMaskRight.empty())
++        {
++            if(settings_ && settings_->needToRectify())
++                cv::remap(mMaskRight, maskRightToFeed, settings_->M1r(), settings_->M2r(), cv::INTER_NEAREST);
++            else if(settings_ && settings_->needToResize())
++                cv::resize(mMaskRight, maskRightToFeed, settings_->newImSize(), 0, 0, cv::INTER_NEAREST);
++            else
++                maskRightToFeed = mMaskRight;
++        }
++        mpTracker->SetStereoMasks(maskLeftToFeed, maskRightToFeed);
++    }
++
+     // std::cout << "start GrabImageStereo" << std::endl;
+     Sophus::SE3f Tcw = mpTracker->GrabImageStereo(imLeftToFeed,imRightToFeed,timestamp,filename);
+ 
+diff --git a/src/Tracking.cc b/src/Tracking.cc
+index 5191451..bd943bb 100644
+--- a/src/Tracking.cc
++++ b/src/Tracking.cc
+@@ -1449,6 +1449,16 @@ bool Tracking::GetStepByStep()
+     return bStepByStep;
+ }
+ 
++// maskorbslam: forward per-frame hand/exclusion masks to the stereo ORB
++// extractors. GrabImageStereo runs synchronously in the caller's thread, so
++// setting the masks right before TrackStereo is race-free.
++void Tracking::SetStereoMasks(const cv::Mat &maskLeft, const cv::Mat &maskRight)
++{
++    if(mpORBextractorLeft)
++        mpORBextractorLeft->SetMask(maskLeft);
++    if(mpORBextractorRight)
++        mpORBextractorRight->SetMask(maskRight);
++}
+ 
+ 
+ Sophus::SE3f Tracking::GrabImageStereo(const cv::Mat &imRectLeft, const cv::Mat &imRectRight, const double &timestamp, string filename)
