@@ -1,0 +1,33 @@
+# Primary training / eval environment. Create with:
+#   conda env create -f envs/environment.yml
+#   conda activate stablehand
+#
+# H100 / Ada / RTX 40: keep the pytorch-cuda=12.1 line.
+# CPU-only smoke test: remove pytorch-cuda and use pytorch cpu.
+name: stablehand
+channels:
+  - pytorch
+  - nvidia
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.10
+  - pip
+  - numpy=1.26
+  - scipy
+  - pyyaml
+  - tqdm
+  - pillow
+  - opencv
+  - matplotlib
+  - pytorch::pytorch>=2.4
+  - pytorch::torchvision
+  - pytorch::pytorch-cuda=12.1
+  - pip:
+      - smplx
+      - einops
+      - timm
+      - huggingface_hub
+      - safetensors
+      - pytest
+# After create:  conda activate stablehand && pip install -e .

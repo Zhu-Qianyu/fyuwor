@@ -1,0 +1,35 @@
+seed: 42
+clip_len: 150
+batch_size: 16
+lr: 1.0e-4
+weight_decay: 0.01
+warmup_steps: 1000
+grad_clip: 1.0
+bf16: true
+ode_steps: 20
+lambda_w: 1.0
+lambda_smooth: 0.1
+lambda_wrist: 5.0
+# Paper-reported adaptive bandwidths on HOT3D (WiLoR observations).
+# Recalibrate with: python -m stablehand.train.calibrate_sigma
+sigma_W: 24.95
+sigma_F: 4.32
+dit:
+  dim: 512
+  depth: 8
+  heads: 8
+  ff_mult: 4
+qn:
+  dim: 256
+  depth: 4
+  heads: 4
+paths:
+  # Copy to configs/paths.yaml and edit. Never commit credentials.
+  data_root: D:/data/stablehand
+  mano_dir: D:/data/stablehand/mano
+  wilor_root: D:/code/WiLoR
+  wilor_ckpt: D:/data/stablehand/weights/wilor_final.ckpt
+  wilor_detector: D:/data/stablehand/weights/detector.pt
+  da3_id: depth-anything/DA3NESTED-GIANT-LARGE
+  cache_root: D:/data/stablehand/cache
+  out_root: D:/data/stablehand/outputs

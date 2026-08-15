@@ -10,6 +10,8 @@ weights/
 # Runtime outputs
 outputs/
 data/
+!stablehand/src/stablehand/data/
+!stablehand/src/stablehand/data/**
 configs/*.yaml
 
 # Local ORB/Pangolin builds (use submodule + build scripts)
