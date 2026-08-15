@@ -1,13 +1,51 @@
 # 服务器操作清单（L40S）
 
-代码：`/home/qian/chenyuwen`（本仓库，StableHand 在其中的 `stablehand/`）  
-数据：`/data/vla/datasets`  
-假设：已能登录、conda 可用、`nvidia-smi` 能看到 L40S。不装机、不装驱动。
+代码要先拉到服务器。这个文件只在分支 `cursor/stablehand-repro-6cdf` 上，主仓库默认没有。  
+数据：`/data/vla/datasets`。假设已能登录、conda 可用、能看到 L40S。
 
-每次开终端先：
+## 把代码放到 `/home/qian/chenyuwen`
+
+```bash
+ls /home/qian/chenyuwen
+```
+
+**目录是空的，或你就想让仓库占这个目录：**
+
+```bash
+cd /home/qian/chenyuwen
+git clone -b cursor/stablehand-repro-6cdf https://github.com/Zhu-Qianyu/fyuwor.git .
+source /home/qian/chenyuwen/stablehand/scripts/env_server.sh
+```
+
+**目录里已经有别的东西（不要覆盖）：**
+
+```bash
+cd /home/qian/chenyuwen
+git clone -b cursor/stablehand-repro-6cdf https://github.com/Zhu-Qianyu/fyuwor.git fyuwor
+source /home/qian/chenyuwen/fyuwor/stablehand/scripts/env_server.sh
+```
+
+**这里本来就是 fyuwor，只是还在 main：**
+
+```bash
+cd /home/qian/chenyuwen
+git fetch origin cursor/stablehand-repro-6cdf
+git checkout cursor/stablehand-repro-6cdf
+source /home/qian/chenyuwen/stablehand/scripts/env_server.sh
+```
+
+确认文件在：
+
+```bash
+ls $REPO/scripts/env_server.sh
+```
+
+之后每个新终端：
 
 ```bash
 source /home/qian/chenyuwen/stablehand/scripts/env_server.sh
+# 若 clone 到了 fyuwor 子目录，改成：
+# source /home/qian/chenyuwen/fyuwor/stablehand/scripts/env_server.sh
 conda activate stablehand
 ```
 

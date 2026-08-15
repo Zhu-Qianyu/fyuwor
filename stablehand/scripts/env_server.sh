@@ -1,13 +1,14 @@
-# Source this on the L40S box. Do not execute.
-#   source /home/qian/chenyuwen/stablehand/scripts/env_server.sh
+# Source this. Do not bash it.
+#   source /path/to/stablehand/scripts/env_server.sh
 #
-# PROJECT = git repo root (this fyuwor checkout)
-# DATA    = shared dataset disk
+# REPO is inferred from this file's location so it works wherever the
+# repo was cloned. DATA stays on the shared dataset disk.
 
-export PROJECT=/home/qian/chenyuwen
-export REPO=/home/qian/chenyuwen/stablehand
-export DATA=/data/vla/datasets
-export THIRD=/home/qian/chenyuwen/third_party
+_SH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export REPO="$(cd "$_SH_DIR/.." && pwd)"
+export PROJECT="$(cd "$REPO/.." && pwd)"
+export DATA="${DATA:-/data/vla/datasets}"
+export THIRD="${THIRD:-$PROJECT/third_party}"
 
 export SH_MANO=$DATA/mano
 export SH_WEIGHTS=$DATA/stablehand_weights
@@ -25,4 +26,6 @@ mkdir -p "$SH_MANO" "$SH_WEIGHTS" "$SH_HOT3D" "$SH_ARCTIC" \
 echo "PROJECT=$PROJECT"
 echo "REPO=$REPO"
 echo "DATA=$DATA"
+echo "THIRD=$THIRD"
 echo "CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES"
+unset _SH_DIR
