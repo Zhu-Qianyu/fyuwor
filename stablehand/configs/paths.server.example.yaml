@@ -1,12 +1,16 @@
-# 复制为 configs/paths.yaml 后按实际挂载修改。
-data_root: /data/stablehand
-mano_dir: /data/stablehand/mano
-wilor_root: /opt/code/WiLoR
-wilor_ckpt: /data/stablehand/weights/wilor_final.ckpt
-wilor_detector: /data/stablehand/weights/detector.pt
+# 本机路径。复制：cp configs/paths.server.example.yaml configs/paths.yaml
+project_root: /home/qian/chenyuwen
+repo_root: /home/qian/chenyuwen/stablehand
+data_root: /data/vla/datasets
+mano_dir: /data/vla/datasets/mano
+wilor_root: /home/qian/chenyuwen/third_party/WiLoR
+wilor_ckpt: /data/vla/datasets/stablehand_weights/wilor_final.ckpt
+wilor_detector: /data/vla/datasets/stablehand_weights/detector.pt
+da3_root: /home/qian/chenyuwen/third_party/Depth-Anything-3
 da3_id: depth-anything/DA3NESTED-GIANT-LARGE
 da3_window: 16
-hot3d_root: /data/stablehand/hot3d
-arctic_root: /data/stablehand/arctic
-cache_root: /data/stablehand/cache
-out_root: /data/stablehand/outputs
+hot3d_root: /data/vla/datasets/hot3d
+arctic_root: /data/vla/datasets/arctic
+hot3d_toolkit: /home/qian/chenyuwen/third_party/hot3d
+cache_root: /data/vla/datasets/stablehand_cache
+out_root: /data/vla/datasets/stablehand_outputs

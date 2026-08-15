@@ -15,7 +15,8 @@
 先在仓库里跑（不占磁盘）：
 
 ```bash
-cd /path/to/stablehand
+source /home/qian/chenyuwen/stablehand/scripts/env_server.sh
+cd $REPO
 python scripts/check_disk.py
 ```
 
@@ -125,27 +126,24 @@ WiLoR 给出相机系 MANO \(y^h_t\in\mathbb{R}^{54}\) 和 ViT-H 特征 \(f^h_t\
 
 ## 2. 目录怎么放
 
-服务器（主路径）：
+服务器（已写死）：
 
 ```
-/data/stablehand/
-  mano/                 MANO_LEFT.pkl  MANO_RIGHT.pkl
-  weights/              detector.pt    wilor_final.ckpt
-  hot3d/                Aria VRS / GT / 导出的 rgb
-  arctic/               arctic_data/
-  extra/                路线 C 才用
-  cache/                预处理后的 clip npz（训练只读这里）
-  outputs/              ckpt / sigma.json / 指标
-/opt/code/WiLoR
-/opt/code/Depth-Anything-3
+/home/qian/chenyuwen/                 项目（本仓库）
+  stablehand/
+  third_party/WiLoR
+  third_party/Depth-Anything-3
+  third_party/hot3d
+/data/vla/datasets/                   数据盘
+  mano/  stablehand_weights/
+  hot3d/  arctic/
+  stablehand_cache/  stablehand_outputs/
 ```
 
 ```bash
-cp configs/paths.server.example.yaml configs/paths.yaml
-# 按实际挂载改 data_root
+source /home/qian/chenyuwen/stablehand/scripts/env_server.sh
+cp $REPO/configs/paths.server.example.yaml $REPO/configs/paths.yaml
 ```
-
-本机 Windows 只作备份时，把 `/data/stablehand` 换成 `D:/data/stablehand`，用 `configs/paths.example.yaml`。
 
 ---
 
@@ -154,7 +152,8 @@ cp configs/paths.server.example.yaml configs/paths.yaml
 服务器：
 
 ```bash
-cd ~/fyuwor/stablehand
+source /home/qian/chenyuwen/stablehand/scripts/env_server.sh
+cd $REPO
 bash scripts/setup_server.sh
 conda activate stablehand
 python -c "import torch, stablehand; print(torch.__version__, torch.cuda.get_device_name(0))"
@@ -175,7 +174,7 @@ python -c "import torch, stablehand; print(torch.__version__, torch.cuda.get_dev
 ```bash
 conda env create -f envs/environment_wilor.yml
 conda activate wilor
-cd /opt/code/WiLoR
+cd /home/qian/chenyuwen/third_party/WiLoR
 pip install -r requirements.txt
 ```
 
@@ -183,10 +182,10 @@ pip install -r requirements.txt
 
 ### 3.2 验证公式（不需要数据）
 
-```powershell
+```bash
+source /home/qian/chenyuwen/stablehand/scripts/env_server.sh
 conda activate stablehand
-cd D:\projects\lunwenppt\<本仓库>\stablehand
-pytest -q
+cd $REPO && pytest -q
 ```
 
 这些测试覆盖：Eq.1–4、Eq.8 的 q=0/q=1 两端、\(x_0\) 与训练前向在 \(\tau=0\) 对齐、W1、PA/W/WA-MPJPE、QN/DiT 反传、参数量量级（QN ~3.6M，DiT ~66.8M）。
@@ -199,19 +198,12 @@ pytest -q
 
 1. 注册并同意 https://mano.is.tue.mpg.de/license.html  
 2. 下载 `mano_v1_2.zip`  
-3. 解压后把 `MANO_LEFT.pkl`、`MANO_RIGHT.pkl` 放到 `D:\data\stablehand\mano\`  
+3. 解压后把 `MANO_LEFT.pkl`、`MANO_RIGHT.pkl` 放到 `/data/vla/datasets/mano/`  
 4. **不要把 pkl 提交进 git**
 
 ### 4.2 WiLoR
 
-```powershell
-git clone --recursive https://github.com/rolpotamias/WiLoR.git D:\code\WiLoR
-New-Item -ItemType Directory -Force D:\data\stablehand\weights
-# 两个文件合计约 2.5 GB
-curl.exe -L "https://huggingface.co/spaces/rolpotamias/WiLoR/resolve/main/pretrained_models/detector.pt" -o D:\data\stablehand\weights\detector.pt
-curl.exe -L "https://huggingface.co/spaces/rolpotamias/WiLoR/resolve/main/pretrained_models/wilor_final.ckpt" -o D:\data\stablehand\weights\wilor_final.ckpt
-# 把 MANO_RIGHT.pkl 按 WiLoR README 再拷一份到 D:\code\WiLoR\mano_data\
-```
+命令见 `docs/SERVER_PLAYBOOK.md` §3。权重落到 `/data/vla/datasets/stablehand_weights/`，代码在 `/home/qian/chenyuwen/third_party/WiLoR`。
 
 许可：WiLoR 权重 CC-BY-NC-ND，还要遵守 Ultralytics / MANO。
 
@@ -223,14 +215,7 @@ curl.exe -L "https://huggingface.co/spaces/rolpotamias/WiLoR/resolve/main/pretra
 
 ### 4.3 Depth Anything 3
 
-```powershell
-conda activate stablehand
-git clone https://github.com/ByteDance-Seed/Depth-Anything-3.git D:\code\Depth-Anything-3
-cd D:\code\Depth-Anything-3
-pip install -e .
-# 第一次 inference 会从 HuggingFace 拉 6–8 GB
-# 国内可: $env:HF_ENDPOINT="https://hf-mirror.com"
-```
+clone 到 `/home/qian/chenyuwen/third_party/Depth-Anything-3`，命令见 playbook §3。
 
 论文写的是 DA3，单 clip **17 s / H100**，和 Nested-Giant 对得上。默认：
 
@@ -370,16 +355,7 @@ $env:ARCTIC_PASSWORD="..."
 
 路线 B（只有 HOT3D 缓存）：
 
-```powershell
-conda activate stablehand
-cd D:\projects\lunwenppt\<本仓库>\stablehand
-python -m stablehand.train.train_qn `
-  --cache-dir D:\data\stablehand\cache\hot3d `
-  --out-dir D:\data\stablehand\outputs\qn `
-  --max-steps 20000 `
-  --batch-size 16 `
-  --device cuda
-```
+命令见 `docs/SERVER_PLAYBOOK.md` §5。缓存：`/data/vla/datasets/stablehand_cache/hot3d`，输出：`/data/vla/datasets/stablehand_outputs/qn`。
 
 路线 C：把 8 库的 npz 混在一个 `cache/qn_mix/`，同一命令。s05 / HaWoR-27 不能进训练集。
 
@@ -389,13 +365,7 @@ python -m stablehand.train.train_qn `
 
 ## 8. 标定 \(\hat\sigma\)（部署和训 DiT 都要用预测误差）
 
-```powershell
-python -m stablehand.train.calibrate_sigma `
-  --cache-dir D:\data\stablehand\cache\hot3d `
-  --qn-ckpt D:\data\stablehand\outputs\qn\qn_best.pt `
-  --split train `
-  --out D:\data\stablehand\outputs\sigma.json
-```
+见 playbook §5，`sigma.json` 写到 `/data/vla/datasets/stablehand_outputs/sigma.json`。
 
 公式 \(\hat\sigma_\star=p_{80}(\hat e_\star)/\ln 10\)，\(\star\in\{W,F\}\)。论文在 HOT3D+WiLoR 上大约：
 
@@ -410,17 +380,7 @@ Wasserstein 项就是为了让 \(p_{80}(\hat e)\) 对齐 \(p_{80}(e)\)。换估�
 
 论文：每个 benchmark **单独**训一个生成模型；QN 共享。条件是 **QN 预测的 \(\hat q\)**，不是 oracle q（oracle 是消融上界 48.16 mm）。
 
-```powershell
-python -m stablehand.train.train_dit `
-  --cache-dir D:\data\stablehand\cache\hot3d `
-  --qn-ckpt D:\data\stablehand\outputs\qn\qn_best.pt `
-  --sigma 24.95 4.32 `
-  --out-dir D:\data\stablehand\outputs\dit_hot3d `
-  --max-steps 30000 `
-  --batch-size 16 `
-  --bf16 `
-  --device cuda
-```
+见 playbook §5。ARCTIC 换 cache/out 目录，QN ckpt 共用。
 
 ARCTIC 换 `--cache-dir` 和 `--out-dir`，**同一份 QN ckpt**。
 
@@ -449,15 +409,7 @@ x_0=\tilde q\odot \bar y+(1-\tilde q)\odot\varepsilon,\quad
 | AccEr | \(\|a_{t}-a^{gt}_{t}\|/(1/f)^2\)，\(a=j_{t+1}-2j_t+j_{t-1}\) |
 | MRRPE | 只在 ARCTIC：两腕相对位移误差 |
 
-```powershell
-python -m stablehand.eval.evaluate `
-  --cache-dir D:\data\stablehand\cache\hot3d `
-  --qn-ckpt D:\data\stablehand\outputs\qn\qn_best.pt `
-  --dit-ckpt D:\data\stablehand\outputs\dit_hot3d\dit_best.pt `
-  --sigma 24.95 4.32 `
-  --split val `
-  --out D:\data\stablehand\outputs\hot3d_metrics.json
-```
+见 playbook §5。指标写到 `/data/vla/datasets/stablehand_outputs/hot3d_metrics.json`。
 
 要报论文数字，必须用 MANO 把 \(x_1\) 解成关节（`geometry/mano_state.py`），不要用 108 维状态的 RMS 冒充 W-MPJPE。
 
@@ -537,7 +489,7 @@ ARCTIC（Table 2，s05）：Ours PA 8.07 / W **124.59** / WA 32.66 / AccEr 4.67 
 9. **L40S 上 DA3 不要 150 帧一次进卡**，OOM 就先把窗改成 8。  
 10. **先缓存再训练**。否则你以为在训 DiT，其实在跑 DA3。  
 11. **SSH 断线**：训练放 `tmux`。多用户机器先 `CUDA_VISIBLE_DEVICES`。  
-12. 路径在 yaml 里写 `/data/stablehand/...`，不要混进 Windows 盘符。  
+12. 路径用 `scripts/env_server.sh`：项目 `/home/qian/chenyuwen`，数据 `/data/vla/datasets`。  
 
 ---
 

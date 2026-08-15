@@ -25,12 +25,14 @@ qn:
   heads: 4
 paths:
   # Copy to configs/paths.yaml and edit. Never commit credentials.
-  data_root: /data/stablehand
-  mano_dir: /data/stablehand/mano
-  wilor_root: /opt/code/WiLoR
-  wilor_ckpt: /data/stablehand/weights/wilor_final.ckpt
-  wilor_detector: /data/stablehand/weights/detector.pt
+  project_root: /home/qian/chenyuwen
+  repo_root: /home/qian/chenyuwen/stablehand
+  data_root: /data/vla/datasets
+  mano_dir: /data/vla/datasets/mano
+  wilor_root: /home/qian/chenyuwen/third_party/WiLoR
+  wilor_ckpt: /data/vla/datasets/stablehand_weights/wilor_final.ckpt
+  wilor_detector: /data/vla/datasets/stablehand_weights/detector.pt
   da3_id: depth-anything/DA3NESTED-GIANT-LARGE
   da3_window: 16
-  cache_root: /data/stablehand/cache
-  out_root: /data/stablehand/outputs
+  cache_root: /data/vla/datasets/stablehand_cache
+  out_root: /data/vla/datasets/stablehand_outputs

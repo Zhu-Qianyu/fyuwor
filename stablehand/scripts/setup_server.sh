@@ -27,5 +27,6 @@ fi
 
 conda run -n stablehand pip install -e .
 conda run -n stablehand python -c "import stablehand,torch; print('stablehand', stablehand.__version__, 'torch', torch.__version__, 'cuda', torch.cuda.is_available())"
-echo "Next: conda activate stablehand"
-echo "Then: pytest -q && python scripts/run_dummy_pipeline.py --device cuda"
+echo "Next: source /home/qian/chenyuwen/stablehand/scripts/env_server.sh"
+echo "      conda activate stablehand"
+echo "Then: pytest -q && python scripts/run_dummy_pipeline.py --device cuda --work \$SH_OUT/dummy"
