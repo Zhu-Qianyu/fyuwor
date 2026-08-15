@@ -4,7 +4,7 @@
 
 官方仓库 https://github.com/huajian-zeng/stablehand 写明 **录用后才放代码**。本目录是按论文正文 + 附录把公式、模块、训练顺序、评测协议钉死的复现工具包，不是官方权重。
 
-你的论文 PDF 在 `D:\projects\lunwenppt\...`。下面默认你在 **Windows + Anaconda**，数据盘用 `D:\data\stablehand`。Linux / WSL 把盘符换成自己的路径即可，**所有环境只用 conda 管**。
+**服务器上只按这个做：** [`docs/SERVER_PLAYBOOK.md`](docs/SERVER_PLAYBOOK.md)（L40S、conda、数据、训练、评测）。本文是对照手册（公式、体积、切分、缺口）。不讲装机、不讲驱动。所有环境只用 conda。
 
 ---
 
@@ -14,10 +14,9 @@
 
 先在仓库里跑（不占磁盘）：
 
-```powershell
-cd <本仓库>\stablehand
-conda activate base
-python .\scripts\check_disk.py
+```bash
+cd /path/to/stablehand
+python scripts/check_disk.py
 ```
 
 ### 0.1 体积总表（必须提前知道）
@@ -72,7 +71,7 @@ python .\scripts\check_disk.py
 
 - 磁盘：**500 GB–1 TB**
 - 数据：HOT3D Aria（训练+27 条评测）+ ARCTIC 第一人称（P2，评 s05）
-- GPU：训练 24 GB 就够（因为只读缓存）；**提取** DA3 最好 40–80 GB
+- GPU：**L40S 48 GB 正好走这条**。训 QN/DiT 只读缓存，batch 16 很宽裕；DA3 提取用 8–16 帧滑窗
 - 论文消融：QN 只训 HOT3D 时 HOT3D W-MPJPE = **61.54**，完整 8 库是 **57.83**。路线 B 已经能对上「质量感知 flow matching」这套方法，只是 QN 弱 3.7 mm。
 
 **路线 C — 论文原版 8 库 QN**
@@ -80,6 +79,10 @@ python .\scripts\check_disk.py
 - 磁盘：**8–20 TB**
 - 时间：下载按周计
 - 只有磁盘、带宽、许可都齐了再做。Ego-Exo4D / EgoDex / EgoVerse 每一项都是 TB 级。
+
+### 0.4 上机顺序
+
+完整命令在 [`docs/SERVER_PLAYBOOK.md`](docs/SERVER_PLAYBOOK.md)。L40S 48 GB：训 QN/DiT 用论文原值 batch 16 + bf16；DA3 滑窗 8 或 16，不要 150 帧一次进卡。DiT 大约 10–16 小时（论文 H100 是 6–8 小时）。
 
 ---
 
@@ -120,69 +123,59 @@ WiLoR 给出相机系 MANO \(y^h_t\in\mathbb{R}^{54}\) 和 ViT-H 特征 \(f^h_t\
 
 ---
 
-## 2. 目录怎么放（Windows）
+## 2. 目录怎么放
+
+服务器（主路径）：
 
 ```
-D:\data\stablehand\
-  mano\                 MANO_LEFT.pkl  MANO_RIGHT.pkl
-  weights\              detector.pt    wilor_final.ckpt
-  hot3d\                Aria VRS / GT / 导出的 rgb
-  arctic\               arctic_data\
-  extra\                路线 C 才用：h2o, hoi4d, reinterhand, egodex, ...
-  cache\                预处理后的 clip npz（训练只读这里）
-  outputs\              ckpt / sigma.json / 指标
-D:\code\WiLoR\          git clone 官方 WiLoR
-D:\code\Depth-Anything-3\
-D:\projects\lunwenppt\<本仓库>\stablehand\
+/data/stablehand/
+  mano/                 MANO_LEFT.pkl  MANO_RIGHT.pkl
+  weights/              detector.pt    wilor_final.ckpt
+  hot3d/                Aria VRS / GT / 导出的 rgb
+  arctic/               arctic_data/
+  extra/                路线 C 才用
+  cache/                预处理后的 clip npz（训练只读这里）
+  outputs/              ckpt / sigma.json / 指标
+/opt/code/WiLoR
+/opt/code/Depth-Anything-3
 ```
 
-把 `configs\paths.example.yaml` 复制成 `configs\paths.yaml` 并改成你的盘符。
+```bash
+cp configs/paths.server.example.yaml configs/paths.yaml
+# 按实际挂载改 data_root
+```
+
+本机 Windows 只作备份时，把 `/data/stablehand` 换成 `D:/data/stablehand`，用 `configs/paths.example.yaml`。
 
 ---
 
 ## 3. Conda 环境（全部用 conda，不要用系统 Python）
 
-打开 **Anaconda PowerShell Prompt**（不要用商店版 Python）。
-
-```powershell
-cd D:\projects\lunwenppt\<本仓库>\stablehand
-
-# 一次性：建环境 + 装本包（会拉 PyTorch CUDA，几 GB）
-powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1
-
-conda activate stablehand
-python -c "import torch, stablehand; print(torch.__version__, torch.cuda.is_available())"
-```
-
-Linux：
+服务器：
 
 ```bash
-cd /path/to/stablehand
-bash scripts/setup.sh
+cd ~/fyuwor/stablehand
+bash scripts/setup_server.sh
 conda activate stablehand
+python -c "import torch, stablehand; print(torch.__version__, torch.cuda.get_device_name(0))"
 ```
 
 `envs/environment.yml` 写死：
 
 - Python **3.10**
-- PyTorch **≥2.4 + CUDA 12.1**（H100 / 40 系 / Ada）
+- PyTorch **≥2.4 + CUDA 12.1**（L40S / Ada / H100 都走这条）
 - 再 `pip install -e .`
 
-**CPU 烟测**（没 GPU 也能跑路线 A）：把 yml 里 `pytorch-cuda=12.1` 删掉，改成 cpu 版 pytorch，然后：
-
-```powershell
-conda activate stablehand
-python .\scripts\run_dummy_pipeline.py --device cpu --work D:\data\stablehand\outputs\dummy
-```
+本机没有 GPU 时的烟测：把 yml 里 `pytorch-cuda=12.1` 删掉，然后 `python scripts/run_dummy_pipeline.py --device cpu`。Windows 本机若要建环境，用 `scripts/setup.ps1`。
 
 ### 3.1 第二个环境 `wilor`（可选）
 
 官方 WiLoR README 是 PyTorch 2.0 + CUDA 11.7。多数情况主环境就能跑 WiLoR。如果 `import` 或 ckpt 对不上，再单独建：
 
-```powershell
-conda env create -f .\envs\environment_wilor.yml
+```bash
+conda env create -f envs/environment_wilor.yml
 conda activate wilor
-cd D:\code\WiLoR
+cd /opt/code/WiLoR
 pip install -r requirements.txt
 ```
 
@@ -515,17 +508,19 @@ ARCTIC（Table 2，s05）：Ours PA 8.07 / W **124.59** / WA 32.66 / AccEr 4.67 
 
 ## 13. 硬件与时间
 
-| 阶段 | 卡 | 墙钟 |
-|---|---|---|
-| 路线 A dummy | CPU 或任意 GPU | 5–15 min |
-| 提取 27 条 HOT3D val | 24–80 GB | 数小时 |
-| 提取 HOT3D 训练 Aria | 同上 | 1–3 天量级 |
-| 训 QN（HOT3D only） | 24 GB | 数小时 |
-| 训 DiT 一个 benchmark | 24 GB（论文 H100） | **6–8 H100 小时** |
-| 推理（已缓存特征） | 10 GB | DiT 20 步 ~0.23 s/clip；QN <10 ms |
-| 完整视频推理（含 DA3+WiLoR） | 10–14 GB | ~27 s/clip |
+论文数字是单卡 **H100 80 GB**。你的卡是 **L40S 48 GB**，按下面估：
 
-论文 seed **42**。
+| 阶段 | 显存 | L40S 墙钟（估） | 论文 H100 |
+|---|---|---|---|
+| 路线 A dummy | <2 GB | 5 min | 5 min |
+| 提取 27 条 HOT3D val（DA3 窗 8–16） | 20–40 GB | 大半天 | 数小时 |
+| 提取 HOT3D 训练 Aria | 同上 | **2–4 天**量级 | 1–3 天 |
+| 训 QN（HOT3D only） | <8 GB | 数小时 | 数小时 |
+| 训 DiT 一个 benchmark | <12 GB，batch 16 | **约 10–16 小时** | 6–8 小时 |
+| 推理（已缓存特征） | <4 GB | DiT ~0.3–0.5 s/clip | 0.23 s |
+| 完整视频推理 | 滑窗占 20–40 GB | ~40–70 s/clip | 27 s |
+
+论文 seed **42**。L40S 上 **保持 batch 16 + bf16**，不要因为 48 GB 就加 batch——论文超参就这样。显存压力只在 DA3。
 
 ---
 
@@ -539,8 +534,10 @@ ARCTIC（Table 2，s05）：Ours PA 8.07 / W **124.59** / WA 32.66 / AccEr 4.67 
 6. **DiT 必须吃 \(\hat q\)**，不要用 GT q 训再声称对齐主表。  
 7. **DA3 许可 CC BY-NC**，商业用途不行。  
 8. **conda 不要和 pip 系统包混用**。只 `conda activate stablehand`。  
-9. **Windows 路径**在 yaml 里写 `D:/data/...`，不要反斜杠转义翻车。  
+9. **L40S 上 DA3 不要 150 帧一次进卡**，OOM 就先把窗改成 8。  
 10. **先缓存再训练**。否则你以为在训 DiT，其实在跑 DA3。  
+11. **SSH 断线**：训练放 `tmux`。多用户机器先 `CUDA_VISIBLE_DEVICES`。  
+12. 路径在 yaml 里写 `/data/stablehand/...`，不要混进 Windows 盘符。  
 
 ---
 

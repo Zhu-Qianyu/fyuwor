@@ -1,0 +1,13 @@
+# L40S 48 GB. Paper hyperparameters stay unchanged.
+# DA3 extraction uses a sliding window; training reads cache only.
+seed: 42
+clip_len: 150
+batch_size: 16
+bf16: true
+ode_steps: 20
+device: cuda
+da3_window: 16
+max_steps_qn: 20000
+max_steps_dit: 30000
+sigma_W: 24.95
+sigma_F: 4.32

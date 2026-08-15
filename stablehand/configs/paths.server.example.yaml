@@ -1,0 +1,12 @@
+# 复制为 configs/paths.yaml 后按实际挂载修改。
+data_root: /data/stablehand
+mano_dir: /data/stablehand/mano
+wilor_root: /opt/code/WiLoR
+wilor_ckpt: /data/stablehand/weights/wilor_final.ckpt
+wilor_detector: /data/stablehand/weights/detector.pt
+da3_id: depth-anything/DA3NESTED-GIANT-LARGE
+da3_window: 16
+hot3d_root: /data/stablehand/hot3d
+arctic_root: /data/stablehand/arctic
+cache_root: /data/stablehand/cache
+out_root: /data/stablehand/outputs
