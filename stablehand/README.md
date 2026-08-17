@@ -34,13 +34,13 @@ python scripts/check_disk.py
 | HOT3D 全量 Aria+Quest+资产 | **1.5–2.5 TB** | **不要下**，Quest 本复现不用 |
 | ARCTIC 第一人称图 + `raw_seqs` + meta | **80–150 GB** | 要复现 Table 2 |
 | ARCTIC 九路 2K 原图 | **649 GB** | **不要下** |
-| Re:InterHand 第一人称 + MANO | **~234 GB** | 仅完整 QN |
-| H2O 第一人称 RGB-D + MANO | **50–100 GB** | 仅完整 QN |
-| HOI4D RGB + MANO | **50–200 GB**（完整 RGB-D ~1 TB） | 仅完整 QN |
-| EgoDex | **~1.7 TB** | 仅完整 QN Tier-2 |
-| EgoVerse | **1.5–3+ TB** | 仅完整 QN Tier-2，要 AWS 钥匙 |
-| Ego-Exo4D 官方 recommended | **14 TiB** | **禁止整包下** |
-| Ego-Exo4D 只滤 ego+手标注 | 估计 **2–5 TB** | 仅完整 QN Tier-2 |
+| Re:InterHand 一个 ego split + MANO | **234 GB**（官方：图 217 + MANO 17） | 仅完整 QN；不要下 Mugsy / orig_fits |
+| H2O `--mode ego` RGB-D + MANO | **约 80–180 GB**（官方未公布 GB；571,645 五路帧的 1/5） | 仅完整 QN；不要下 cam0–3 |
+| HOI4D RGB 视频 + 手/相机标注 | **30–50 GB**（官方 RGB zip **23.27 GB**） | 仅完整 QN；解码成 PNG 会再涨 200–400 GB |
+| EgoDex 全量 | **2.0 TB 解压后**（官方正文；压缩包 1.72 TB） | 仅完整 QN Tier-2；论文只用 2.3M/90M 帧但未公布子集 |
+| EgoVerse 论文版 1,362 h | **约 3.3 TB**（官方未公布 TB；按 EgoDex 2.41 GB/h 折算） | 仅完整 QN Tier-2；官网现已 4,003 h ≈ 9–10 TB |
+| Ego-Exo4D 官方 default / all | **12.11 TB / 38.45 TB** | **禁止整包下** |
+| Ego-Exo4D `--views ego` + 轨迹 + 手伪 GT | **约 2.8 TB**（takes 10.55 TB 的 1/5 + 轨迹 0.51 + pGT 0.14） | 仅完整 QN Tier-2 |
 | 预处理缓存（WiLoR+DA3 特征） | **再加 50–200 GB** | 训练前必须有，建议 NVMe |
 
 预处理本身也极慢：论文 Table 9，一条 150 帧 clip 在 H100 上 DA3 **17.1 s** + WiLoR **10.0 s**。一万条 clip 就是量级 **3 天 GPU** 只做提取。
@@ -77,9 +77,9 @@ python scripts/check_disk.py
 
 **路线 C — 论文原版 8 库 QN**
 
-- 磁盘：**8–20 TB**
+- 磁盘：六个额外库落地约 **8.5 TB**，解压高峰约 **12 TB**；加上 HOT3D+ARCTIC 请预留 **> 12 TB**
 - 时间：下载按周计
-- 只有磁盘、带宽、许可都齐了再做。Ego-Exo4D / EgoDex / EgoVerse 每一项都是 TB 级。
+- 只有磁盘、带宽、许可都齐了再做。EgoDex / EgoVerse / Ego-Exo4D 每一项都是 TB 级。未对齐路线 B 之前不要开始下这六个。
 
 ### 0.4 上机顺序
 
@@ -300,18 +300,20 @@ $env:ARCTIC_PASSWORD="..."
 
 论文 Table 10。**Tier-1 有原生 MANO，Tier-2 只有 3D 关节，只给 QN 用，不给 DiT。**
 
-| 库 | 帧数（论文） | 体积 | 怎么下 | 注意 |
+| 库 | 帧数（StableHand Table 10） | 官方体积（原论文 / 下载页） | QN 最低要下什么 | 不要下 |
 |---|---|---|---|---|
-| HOT3D | 1.5M | 见上 | 见 5.1 | 只用 ego |
-| ARCTIC | 0.24M | 见上 | 见 5.2 | 只用 ego，hold-out s05 |
-| Re:InterHand | 0.15M | 图像 217 GB + MANO 17 GB | https://mks0601.github.io/ReInterHand/ 的 `download_ego_per_*.py` | **只要 egocentric split** |
-| H2O | 论文写 2.0M（官方全文 57 万多路帧） | ego 约 50–100 GB | https://h2odataset.ethz.ch ，`download_script.py --mode ego` | cam4 是头显 |
-| HOI4D | 0.7M | RGB+标注 50–200 GB；完整 RGB-D ~1 TB | https://hoi4d.github.io | 右手偏差大（~10% 左手） |
-| EgoDex | 2.3M | **5×300 GB + 200 + 16 ≈ 1.7 TB** | https://github.com/apple/ml-egodex | 25 关节，QN only |
-| EgoVerse | 1.5M | **1.5–3+ TB** | https://github.com/GaTech-RL2/EgoVerse | 要 AWS；21 关节 |
-| Ego-Exo4D | 1.6M（他们用的 ego 流） | 官方 recommended **14 TiB** | Ego4d CLI **务必加 filter** | 只要 ego + 手标注 |
+| HOT3D | 1.5M | 见 5.1 | ego Aria 有 GT | Quest |
+| ARCTIC | 0.24M | 见 5.2 | ego + `raw_seqs` + meta | 九路 2K（649 GB） |
+| Re:InterHand | 0.15M（≈ 官方 147,745） | ego **217 GB unzip** + MANO **17 GB unzip**（[官网](https://mks0601.github.io/ReInterHand/)） | **一个** ego split + `download_mano_fits.py` | 两个 ego split、Mugsy 392+559 GB、orig_fits 126 GB |
+| H2O | 2.0M（**与原文 571,645 五路帧对不上**） | 原文无 GB；571,645 张 1280×720 RGB-D、5 路、30 fps（Kwon et al. ICCV 2021） | `download_script.py --mode ego`（cam4）约 **80–180 GB** | cam0–3、场景点云 |
+| HOI4D | 0.7M（手标注子集；全文 2.4M RGB-D / 4000 段） | 官方 `HOI4D_release.zip` **23.27 GB**；深度镜像约 127 GB | RGB 视频 + MANO pickle + 相机 `output.log`，保持 mp4 约 **30–50 GB** | 深度、CAD、4D 分割；不要先解码成全量 PNG |
+| EgoDex | 2.3M（全文 90M 帧 / 829 h） | 正文：**磁盘 2.0 TB**；GitHub zip = 5×300 + 16 + 200 = **1.72 TB** | 全量 2.0 TB（2.3M 子集未公布） | 解压时若留 zip，峰值 **3.7 TB** |
+| EgoVerse | 1.5M（全文 1,362 h / 80k episode） | 正文**未写 TB**；官网现为 4,003 h 活数据集 | 论文快照约 **3.3 TB**（829 h = 2.0 TB 折算）；现网全量约 **9–10 TB** | 不要当静态包一次拉完 |
+| Ego-Exo4D | 1.6M ego 流（全文 1,286 h ego+exo；自动手标注 21M 2D / 4.3M 3D） | CLI：default **12,112.778 GB**，all **38,449.753 GB**，takes **10,553.486 GB** | `--views ego --parts takes annotations take_trajectory ego_pose_pseudo_gt metadata` ≈ **2.8 TB** | point cloud 6.2+4.8 TB、VRS 12.3 TB、audio 1.1 TB |
 
-路线 C 启动前确认：空闲磁盘 **> 12 TB**，下载带宽按周，许可齐。否则停在路线 B。
+**只训这六个额外库（不含 HOT3D/ARCTIC）的磁盘下限：** 落地约 **8.5 TB**，解压高峰约 **12 TB**。路线 C（8 库）启动前空闲磁盘仍按 **> 12 TB** 预留。许可或磁盘不够就停在路线 B。
+
+QN **训练时不读原视频**，只读 `(ȳ, δ, g, e_gt)` 缓存。这六库约 8.25M 帧的 QN 专用缓存大约 **5–10 GB**；若把 DA3 scene token 也留下，大约 **150–250 GB**。但提特征之前必须先把上表的原数据落到盘上。
 
 ---
 
