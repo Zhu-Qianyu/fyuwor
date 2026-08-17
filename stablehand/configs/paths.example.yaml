@@ -1,0 +1,13 @@
+# Copy of the L40S layout. Prefer paths.server.example.yaml.
+project_root: /home/qian/chenyuwen
+repo_root: /home/qian/chenyuwen/stablehand
+data_root: /data/vla/datasets
+mano_dir: /data/vla/datasets/mano
+wilor_root: /home/qian/chenyuwen/third_party/WiLoR
+wilor_ckpt: /data/vla/datasets/stablehand_weights/wilor_final.ckpt
+wilor_detector: /data/vla/datasets/stablehand_weights/detector.pt
+da3_id: depth-anything/DA3NESTED-GIANT-LARGE
+hot3d_root: /data/vla/datasets/hot3d
+arctic_root: /data/vla/datasets/arctic
+cache_root: /data/vla/datasets/stablehand_cache
+out_root: /data/vla/datasets/stablehand_outputs

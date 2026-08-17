@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+/outputs/
+/cache/
+/data/
+/weights/
+*.pt
+*.ckpt
+*.npz
+paths.yaml
+.DS_Store

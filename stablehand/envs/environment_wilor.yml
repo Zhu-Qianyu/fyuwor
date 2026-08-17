@@ -1,0 +1,18 @@
+# Optional. Only create this if WiLoR refuses to run inside `stablehand`.
+# Official WiLoR recipe: Python 3.10 + PyTorch 2.0 + CUDA 11.7.
+#   conda env create -f envs/environment_wilor.yml
+#   conda activate wilor
+name: wilor
+channels:
+  - pytorch
+  - nvidia
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.10
+  - pip
+  - numpy=1.24
+  - pip:
+      - torch==2.0.0
+      - torchvision==0.15.0
+      - --extra-index-url https://download.pytorch.org/whl/cu117
